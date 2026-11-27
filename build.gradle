@@ -324,7 +324,7 @@ tasks.register('mergeForge', JavaExec) {
 tasks.register('buildAll') {
     group = 'build'
     description = 'Builds and collects the release jars for every Minecraft version and loader, and the server plugin, into build/libs'
-    dependsOn 'mergeFabric', 'mergeForge', ':plugin:jar'
+    dependsOn 'mergeFabric', 'mergeForge', ':plugin:jar', ':plugin:checkPluginJar'
 
     doLast {
         def outDir = layout.buildDirectory.dir("libs").get().asFile
@@ -335,7 +335,23 @@ tasks.register('buildAll') {
             from project(':plugin').tasks.named('jar').flatMap { it.archiveFile }
             into outDir
         }
+        outDir.listFiles().findAll { it.name.endsWith('.jar') }.each { File f ->
+            new java.util.zip.ZipFile(f).withCloseable { zip ->
+                zip.entries().each { entry ->
+                    if (entry.name.endsWith('.class') && !entry.name.startsWith('com/kasper/despawnindicator/')) {
+                        throw new GradleException("${f.name}: unexpected foreign class ${entry.name}")
+                    }
+                    if (entry.name.startsWith('com/github/')) {
+                        throw new GradleException("${f.name}: unexpected Jabel entry ${entry.name}")
+                    }
+                }
+            }
+        }
     }
+}
+
+tasks.named('check') {
+    dependsOn ':common:test', ':packaging:test', ':plugin:test'
 }
 
 tasks.named('build') {

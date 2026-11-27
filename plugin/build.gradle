@@ -52,12 +52,32 @@ processResources {
 }
 
 jar {
+    includeEmptyDirs = false
     archiveFileName = "despawn-indicator-paper-folia-spigot-${project.mod_version}+mc1.16.5-26.x.jar"
     from sourceSets.folia.output
     from(rootProject.file("LICENSE")) {
         rename { "LICENSE_despawn-indicator" }
     }
+    exclude 'com/github/bsideup/jabel/**'
 }
+
+tasks.register('checkPluginJar') {
+    def jarFile = tasks.named('jar').flatMap { it.archiveFile }
+    inputs.file jarFile
+    dependsOn 'jar'
+    doLast {
+        def names = new java.util.zip.ZipFile(jarFile.get().asFile).withCloseable { zip -> zip.entries().collect { it.name } }
+        names.findAll { it.endsWith('.class') }.each { String cls ->
+            if (!cls.startsWith('com/kasper/despawnindicator/')) {
+                throw new GradleException("Unexpected foreign class in plugin jar: " + cls)
+            }
+        }
+        names.findAll { it.startsWith('com/github/') }.each { String bad ->
+            throw new GradleException("Unexpected Jabel entry in plugin jar: " + bad)
+        }
+    }
+}
+tasks.named('build') { dependsOn 'checkPluginJar' }
 
 test {
     useJUnitPlatform()
